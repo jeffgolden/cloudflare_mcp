@@ -24,8 +24,6 @@ export function getPagesTools(client: CloudflareClient): { tools: Record<string,
   // ────────────────────────────────────────────
   const ListPagesProjectsInputSchema = z.object({
     account_id: z.string().optional().describe('Cloudflare account ID (uses CLOUDFLARE_ACCOUNT_ID env if not provided)'),
-    page: z.number().optional().default(1).describe('Page number for pagination'),
-    per_page: z.number().optional().default(20).describe('Results per page (max 100)'),
   });
 
   const listPagesProjectsTool: Tool = {
@@ -34,12 +32,12 @@ export function getPagesTools(client: CloudflareClient): { tools: Record<string,
     inputSchema: zodToJsonSchema(ListPagesProjectsInputSchema) as any,
     outputSchema: { type: 'object', additionalProperties: true } as any,
     handler: async (params: any) => {
-      const { account_id, page, per_page } = ListPagesProjectsInputSchema.parse(params);
+      const { account_id } = ListPagesProjectsInputSchema.parse(params);
       const resolvedAccountId = resolveAccountId(account_id);
 
+      // Note: Cloudflare Pages API doesn't support pagination for projects list
       const result = await client.get<any[]>(
-        `/accounts/${resolvedAccountId}/pages/projects`,
-        { page, per_page }
+        `/accounts/${resolvedAccountId}/pages/projects`
       );
 
       const response = {
