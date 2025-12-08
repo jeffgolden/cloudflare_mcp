@@ -12,9 +12,9 @@ export function getPagesTools(client: CloudflareClient): { tools: Record<string,
 
   // Helper to get account_id from param or environment
   const resolveAccountId = (accountId?: string): string => {
-    const resolved = accountId || process.env.CLOUDFLARE_ACCOUNT_ID;
+    const resolved = accountId || process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
     if (!resolved) {
-      throw new Error('account_id parameter or CLOUDFLARE_ACCOUNT_ID environment variable is required');
+      throw new Error('account_id parameter or CLOUDFLARE_ACCOUNT_ID/CF_ACCOUNT_ID environment variable is required');
     }
     return resolved;
   };

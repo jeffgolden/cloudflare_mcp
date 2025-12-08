@@ -170,9 +170,9 @@ export function getZoneManagementTools(client: CloudflareClient): { tools: Recor
       const { name, account_id, type, jump_start } = CreateZoneInputSchema.parse(params);
 
       // Get account_id from param or environment
-      const resolvedAccountId = account_id || process.env.CLOUDFLARE_ACCOUNT_ID;
+      const resolvedAccountId = account_id || process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
       if (!resolvedAccountId) {
-        throw new Error('account_id parameter or CLOUDFLARE_ACCOUNT_ID environment variable is required');
+        throw new Error('account_id parameter or CLOUDFLARE_ACCOUNT_ID/CF_ACCOUNT_ID environment variable is required');
       }
 
       const body = {

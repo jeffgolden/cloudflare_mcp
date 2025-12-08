@@ -19,9 +19,9 @@ export class CloudflareClient {
   private apiToken: string;
 
   constructor() {
-    this.apiToken = process.env.CLOUDFLARE_API_TOKEN || '';
+    this.apiToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CF_API_TOKEN || '';
     if (!this.apiToken) {
-      throw new Error('CLOUDFLARE_API_TOKEN is not set in environment variables.');
+      throw new Error('CLOUDFLARE_API_TOKEN or CF_API_TOKEN must be set in environment variables.');
     }
 
     const baseURL = process.env.CLOUDFLARE_API_BASE_URL || 'https://api.cloudflare.com/client/v4';
