@@ -149,12 +149,160 @@ export function getZoneManagementTools(client: CloudflareClient): { tools: Recor
     },
   };
 
+  // ────────────────────────────────────────────
+  // create_zone
+  // Creates a new zone (domain) in Cloudflare account
+  const CreateZoneInputSchema = z.object({
+    name: z.string()
+      .min(1, 'Domain name is required')
+      .regex(/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/, 'Domain must contain only lowercase letters, numbers, dots, and hyphens'),
+    account_id: z.string().optional().describe('Cloudflare account ID (uses CLOUDFLARE_ACCOUNT_ID env if not provided)'),
+    type: z.enum(['full', 'partial', 'secondary']).optional().default('full'),
+    jump_start: z.boolean().optional().default(false).describe('Auto-fetch DNS records from current provider'),
+  });
+
+  const createZoneTool: Tool = {
+    name: 'cloudflare-dns-mcp/create_zone',
+    description: 'Create a new zone (domain) in Cloudflare. Returns nameservers for DNS delegation. Requires account_id parameter or CLOUDFLARE_ACCOUNT_ID environment variable.',
+    inputSchema: zodToJsonSchema(CreateZoneInputSchema) as any,
+    outputSchema: { type: 'object', additionalProperties: true } as any,
+    handler: async (params: any) => {
+      const { name, account_id, type, jump_start } = CreateZoneInputSchema.parse(params);
+
+      // Get account_id from param or environment
+      const resolvedAccountId = account_id || process.env.CLOUDFLARE_ACCOUNT_ID;
+      if (!resolvedAccountId) {
+        throw new Error('account_id parameter or CLOUDFLARE_ACCOUNT_ID environment variable is required');
+      }
+
+      const body = {
+        name,
+        account: { id: resolvedAccountId },
+        type,
+        jump_start,
+      };
+
+      try {
+        const result = await client.post<any>('/zones', body);
+
+        // Format response with nameservers prominently displayed
+        const response = {
+          success: true,
+          zone: {
+            id: result.id,
+            name: result.name,
+            status: result.status,
+            nameservers: result.name_servers,
+            created_on: result.created_on,
+            account: result.account,
+          },
+          message: `Zone ${result.name} created successfully. Update your domain's nameservers to: ${result.name_servers.join(', ')}`,
+        };
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(response, null, 2)
+            }
+          ]
+        };
+      } catch (error: any) {
+        // Handle specific Cloudflare errors
+        const errorMessage = error.message || '';
+        if (errorMessage.includes('1000') || errorMessage.toLowerCase().includes('already exists')) {
+          throw new Error(`Zone ${name} already exists in Cloudflare`);
+        }
+        if (errorMessage.includes('1001') || errorMessage.toLowerCase().includes('invalid')) {
+          throw new Error(`Invalid domain name: ${name}. Only root domains can be added as zones.`);
+        }
+        if (errorMessage.includes('9103') || errorMessage.toLowerCase().includes('quota')) {
+          throw new Error('Account zone quota exceeded. Upgrade your plan or delete unused zones.');
+        }
+        throw error;
+      }
+    },
+  };
+
+  // ────────────────────────────────────────────
+  // delete_zone
+  // Deletes a zone (domain) from Cloudflare account
+  const DeleteZoneInputSchema = z.object({
+    zone_id: z.string().optional().describe('Zone identifier (provide this OR zone_name)'),
+    zone_name: z.string().optional().describe('Zone name to delete (will lookup zone_id)'),
+    confirm_deletion: z.boolean().describe('Must be true to confirm deletion - this is a destructive operation'),
+  }).refine(
+    (data) => data.zone_id || data.zone_name,
+    { message: 'Either zone_id or zone_name must be provided' }
+  );
+
+  const deleteZoneTool: Tool = {
+    name: 'cloudflare-dns-mcp/delete_zone',
+    description: 'Delete a zone (domain) from Cloudflare. WARNING: This permanently removes all DNS records, SSL certificates, and configurations. Requires confirm_deletion: true.',
+    inputSchema: zodToJsonSchema(DeleteZoneInputSchema) as any,
+    annotations: { destructiveHint: true } as any,
+    outputSchema: { type: 'object', additionalProperties: true } as any,
+    handler: async (params: any) => {
+      const { zone_id, zone_name, confirm_deletion } = DeleteZoneInputSchema.parse(params);
+
+      // Safety check - require explicit confirmation
+      if (!confirm_deletion) {
+        throw new Error('Must set confirm_deletion: true to delete a zone. This action is irreversible and will remove all DNS records, SSL certificates, and configurations.');
+      }
+
+      let resolvedZoneId = zone_id;
+
+      // If zone_name provided, look up the zone_id
+      if (!resolvedZoneId && zone_name) {
+        const zones = await client.get<any[]>('/zones', { name: zone_name });
+        if (zones.length === 0) {
+          throw new Error(`Zone ${zone_name} not found`);
+        }
+        resolvedZoneId = zones[0].id;
+      }
+
+      if (!resolvedZoneId) {
+        throw new Error('Could not resolve zone_id');
+      }
+
+      try {
+        const result = await client.delete<any>(`/zones/${resolvedZoneId}`);
+
+        const response = {
+          success: true,
+          deleted_zone_id: result.id || resolvedZoneId,
+          message: `Zone ${zone_name || resolvedZoneId} has been permanently deleted`,
+        };
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(response, null, 2)
+            }
+          ]
+        };
+      } catch (error: any) {
+        const errorMessage = error.message || '';
+        if (errorMessage.includes('1003') || errorMessage.toLowerCase().includes('not found')) {
+          throw new Error(`Zone ${zone_name || zone_id} not found`);
+        }
+        if (errorMessage.includes('1004') || errorMessage.toLowerCase().includes('dependencies')) {
+          throw new Error('Zone has active services (Pages, Workers, etc.) that must be deleted first');
+        }
+        throw error;
+      }
+    },
+  };
+
   return {
     tools: {
       'cloudflare-dns-mcp/list_zones': listZonesTool,
       'cloudflare-dns-mcp/get_zone_settings': getZoneSettingsTool,
       'cloudflare-dns-mcp/update_zone_settings': updateZoneSettingsTool,
       'cloudflare-dns-mcp/purge_cache': purgeCacheTool,
+      'cloudflare-dns-mcp/create_zone': createZoneTool,
+      'cloudflare-dns-mcp/delete_zone': deleteZoneTool,
     },
   };
 }
