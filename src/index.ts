@@ -8,6 +8,7 @@ import { getSslCertTools } from './tools/ssl-certs.js';
 import { getZoneManagementTools } from './tools/zone-management.js';
 import { getEchoTools } from './tools/echo.js';
 import { getRedirectTools } from './tools/redirects.js';
+import { getPagesTools } from './tools/pages.js';
 import { CloudflareClient } from './cloudflare-client.js';
 
 dotenv.config();
@@ -21,6 +22,7 @@ async function main() {
   const zoneTools = getZoneManagementTools(cfClient);
   const echoTools = getEchoTools();
   const redirectTools = getRedirectTools(cfClient);
+  const pagesTools = getPagesTools(cfClient);
 
   const allTools = {
     ...dnsTools.tools,
@@ -29,6 +31,7 @@ async function main() {
     ...echoTools.tools,
     ...redirectTools.tools,
     ...zoneTools.tools,
+    ...pagesTools.tools,
   } as Record<string, any>;
 
   const server = new Server(
