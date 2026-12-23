@@ -1,5 +1,11 @@
 # Cloudflare MCP Server
 
+> **⚠️ This project is retired and no longer maintained.**
+>
+> Use [Cloudflare's official API MCP server](https://github.com/cloudflare/mcp) instead: `https://mcp.cloudflare.com/mcp`. It covers the entire Cloudflare API, including everything this project did.
+>
+> The WAF tools here (`list_waf_rules`, `create_security_rule`, `update_security_rule`, `delete_security_rule`) rely on Cloudflare's Firewall Rules API, which has been shut down, so they no longer work.
+
 Modern Model-Context-Protocol (MCP) server that exposes **Cloudflare** DNS, security, redirects and zone-settings functionality as structured *tools* which any compliant AI client (e.g. Claude Desktop) can invoke.
 
 <a href="https://glama.ai/mcp/servers/@jeffgolden/cloudflare_mcp">
